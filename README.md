@@ -40,6 +40,8 @@ You need two processes running at once: the Spring Boot backend and the Vite dev
 
 Starts on `http://localhost:8081`. Uses a file-based H2 database under `./data/` (created automatically) and exposes the H2 console at `/h2-console`.
 
+Shortcut: `./dev-backend.sh` (port 8081).
+
 **Frontend** (from `frontend/`):
 
 ```bash
@@ -48,6 +50,8 @@ npm run dev
 ```
 
 Starts on `http://localhost:5174/wordwang/` — served from that path prefix rather than the site root even locally, matching how it's deployed in production (see "Deploying with Docker" below), so dev and prod behave the same way. The dev server proxies `<prefix>/api` and `<prefix>/ws` requests to the backend on port 8081, and binds to all network interfaces (`host: true` in `vite.config.ts`), so it's also reachable from other devices on your LAN at `http://<your-lan-ip>:5174/wordwang/`.
+
+Shortcut: `./dev-frontend.sh` (port 5174, fixed).
 
 Open `http://localhost:5174/wordwang/` in a browser and click **New Game** to start playing.
 

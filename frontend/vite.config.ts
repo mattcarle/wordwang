@@ -27,6 +27,7 @@ export default defineConfig(({ mode }) => {
       // the machine's LAN IP (e.g. from a phone on the same Wi-Fi) - Vite defaults to localhost-only.
       host: true,
       port: 5174,
+      strictPort: true,
       proxy: {
         // The frontend calls <basePath>/api/... and connects to <basePath>/ws (see
         // src/api/client.ts and src/hooks/useGameSocket.ts) so its requests carry the same path
