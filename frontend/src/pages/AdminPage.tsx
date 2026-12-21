@@ -13,6 +13,12 @@ export function AdminPage() {
   const [clearStatus, setClearStatus] = useState<string | null>(null)
   const loginFailed = new URLSearchParams(window.location.search).has('loginFailed')
 
+  // A visitor who is not logged in is sent straight to the shared carle7.com login. After a failed login the page stays
+  // (with an error and a button) instead, so it cannot loop. Logging out goes to the home page, not here.
+  useEffect(() => {
+    if (authState === 'login' && !loginFailed) window.location.replace(loginUrl)
+  }, [authState, loginFailed])
+
   useEffect(() => {
     getAuthStatus()
       .then((status) => {
@@ -69,14 +75,21 @@ export function AdminPage() {
     )
   }
 
+  if (authState === 'login' && !loginFailed) {
+    return (
+      <main className="page">
+        <p>Taking you to sign in…</p>
+      </main>
+    )
+  }
+
   if (authState === 'login') {
     return (
       <main className="page">
-        <h1>Admin Login</h1>
-        <p>Sign in with your carle7.com account to continue.</p>
-        {loginFailed && <p className="form-error">Sign-in failed. Please try again.</p>}
+        <h1>Sign-in failed</h1>
+        <p className="form-error">Sorry, we couldn&apos;t sign you in. Please try again.</p>
         <a href={loginUrl} className="btn btn-primary">
-          Sign In
+          Try again
         </a>
         <Link to="/" className="link admin-home-link">
           ← Back to Home
