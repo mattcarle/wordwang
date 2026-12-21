@@ -1,75 +1,35 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { clearHighScores, getMe, getSetupStatus, login, logout, setupAdmin } from '../api/admin'
+import { clearHighScores, getAuthStatus, loginUrl, logout, type AuthStatus } from '../api/admin'
 
-type AuthState = 'loading' | 'setup' | 'login' | 'authenticated'
+type AuthState = 'loading' | 'login' | 'no-access' | 'authenticated'
 
 export function AdminPage() {
   const navigate = useNavigate()
   const [authState, setAuthState] = useState<AuthState>('loading')
-  const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
+  const [account, setAccount] = useState<AuthStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [clearStatus, setClearStatus] = useState<string | null>(null)
+  const loginFailed = new URLSearchParams(window.location.search).has('loginFailed')
 
   useEffect(() => {
-    async function checkAuth() {
-      try {
-        await getMe()
-        setAuthState('authenticated')
-      } catch {
-        try {
-          const status = await getSetupStatus()
-          setAuthState(status.setupRequired ? 'setup' : 'login')
-        } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to load admin page')
-        }
-      }
-    }
-    checkAuth()
+    getAuthStatus()
+      .then((status) => {
+        setAccount(status)
+        setAuthState(!status.loggedIn ? 'login' : status.isAdmin ? 'authenticated' : 'no-access')
+      })
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load admin page'))
   }, [])
 
-  async function handleSetup(e: FormEvent) {
-    e.preventDefault()
-    setError(null)
-    if (password !== confirmPassword) {
-      setError('Passwords do not match')
-      return
-    }
-    setBusy(true)
-    try {
-      await setupAdmin(password)
-      setAuthState('authenticated')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to set password')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleLogin(e: FormEvent) {
-    e.preventDefault()
-    setError(null)
-    setBusy(true)
-    try {
-      await login(password)
-      setAuthState('authenticated')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Incorrect password')
-    } finally {
-      setBusy(false)
-    }
-  }
-
+  // Ends the session here, then goes to the identity provider to end its session too.
   async function handleLogout() {
     setBusy(true)
     try {
-      await logout()
-    } finally {
-      setBusy(false)
-      setPassword('')
-      setAuthState('login')
+      const { logoutUrl } = await logout()
+      window.location.href = logoutUrl
+    } catch {
+      window.location.reload()
     }
   }
 
@@ -89,6 +49,18 @@ export function AdminPage() {
     }
   }
 
+  if (error) {
+    return (
+      <main className="page">
+        <h1>Admin</h1>
+        <p className="form-error">{error}</p>
+        <Link to="/" className="link admin-home-link">
+          ← Back to Home
+        </Link>
+      </main>
+    )
+  }
+
   if (authState === 'loading') {
     return (
       <main className="page">
@@ -97,59 +69,32 @@ export function AdminPage() {
     )
   }
 
-  if (authState === 'setup') {
-    return (
-      <main className="page">
-        <h1>Set Admin Password</h1>
-        <p>No admin password has been set yet. Choose one to secure this page.</p>
-        <form className="name-entry-form" onSubmit={handleSetup}>
-          <label htmlFor="admin-password">Password</label>
-          <input
-            id="admin-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
-            autoFocus
-            required
-          />
-          <label htmlFor="admin-password-confirm">Confirm password</label>
-          <input
-            id="admin-password-confirm"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            minLength={8}
-            required
-          />
-          {error && <p className="form-error">{error}</p>}
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Please wait…' : 'Set Password'}
-          </button>
-        </form>
-      </main>
-    )
-  }
-
   if (authState === 'login') {
     return (
       <main className="page">
         <h1>Admin Login</h1>
-        <form className="name-entry-form" onSubmit={handleLogin}>
-          <label htmlFor="admin-password">Password</label>
-          <input
-            id="admin-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoFocus
-            required
-          />
-          {error && <p className="form-error">{error}</p>}
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Please wait…' : 'Log In'}
-          </button>
-        </form>
+        <p>Sign in with your carle7.com account to continue.</p>
+        {loginFailed && <p className="form-error">Sign-in failed. Please try again.</p>}
+        <a href={loginUrl} className="btn btn-primary">
+          Sign In
+        </a>
+        <Link to="/" className="link admin-home-link">
+          ← Back to Home
+        </Link>
+      </main>
+    )
+  }
+
+  if (authState === 'no-access') {
+    return (
+      <main className="page">
+        <h1>No access</h1>
+        <p>
+          {account?.email ? `${account.email} is` : 'This account is'} signed in, but is not an admin of WordWang.
+        </p>
+        <button type="button" className="btn btn-secondary" onClick={handleLogout} disabled={busy}>
+          Log Out
+        </button>
         <Link to="/" className="link admin-home-link">
           ← Back to Home
         </Link>

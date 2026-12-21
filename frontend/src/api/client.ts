@@ -11,7 +11,7 @@ export class ApiError extends Error {
 // from a path prefix (e.g. /wordwang/) behind the shared carle7-edge reverse proxy, not the
 // domain root - API calls are namespaced under that same prefix. Caddy strips it back off before
 // the request reaches the backend (see frontend/Caddyfile).
-const API_BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
+export const API_BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 function getCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'))

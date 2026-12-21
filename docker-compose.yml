@@ -15,6 +15,11 @@ services:
       # The H2 console has no real use once this is running behind the shared reverse proxy, and
       # there's no reason to leave a raw SQL console reachable even if routing ever changed.
       SPRING_H2_CONSOLE_ENABLED: "false"
+      # The admin pages log in through the shared identity provider (carle7-auth); this app is its `wordwang` client.
+      APP_BASE_URL: ${APP_BASE_URL:-https://carle7.com/wordwang}
+      OIDC_ISSUER: ${OIDC_ISSUER:-https://auth.carle7.com/realms/carle7}
+      OIDC_CLIENT_ID: wordwang
+      OIDC_CLIENT_SECRET: ${WORDWANG_CLIENT_SECRET:?set WORDWANG_CLIENT_SECRET (from carle7-auth's .env) in .env}
     volumes:
       - h2-data:/data
     expose:

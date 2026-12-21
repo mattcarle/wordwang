@@ -1,91 +1,68 @@
 package com.wordwang.admin;
 
+import com.wordwang.config.AppProperties;
+import com.wordwang.config.OidcConfig;
 import com.wordwang.highscore.HighScoreService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
-import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-import java.util.Map;
+import java.io.IOException;
 
+/**
+ * Admin actions, and the small set of endpoints the admin page uses to log in. Login itself happens at the shared
+ * identity provider: the browser is sent to {@code /api/auth/login}, then on to the provider, and comes back through
+ * Spring Security's callback (see SecurityConfig). Logout is {@code POST /api/auth/logout}, also in SecurityConfig.
+ */
 @RestController
-@RequestMapping("/api/admin")
 public class AdminController {
 
-    private static final List<GrantedAuthority> ADMIN_AUTHORITIES = List.of(new SimpleGrantedAuthority("ROLE_ADMIN"));
-
-    private final AdminService adminService;
     private final HighScoreService highScoreService;
-    private final SecurityContextRepository securityContextRepository;
+    private final AppProperties props;
 
-    public AdminController(AdminService adminService, HighScoreService highScoreService,
-                            SecurityContextRepository securityContextRepository) {
-        this.adminService = adminService;
+    public AdminController(HighScoreService highScoreService, AppProperties props) {
         this.highScoreService = highScoreService;
-        this.securityContextRepository = securityContextRepository;
+        this.props = props;
     }
 
-    @GetMapping("/setup-status")
-    public SetupStatusResponse setupStatus() {
-        return new SetupStatusResponse(adminService.isSetupRequired());
+    /** What the admin page needs to know about the current login. Public. */
+    public record AuthStatus(String name, String email, boolean loggedIn, boolean isAdmin) {
     }
 
-    @PostMapping("/setup")
-    public ResponseEntity<Void> setup(@RequestBody PasswordRequest request,
-                                       HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        adminService.setupPassword(request.password());
-        establishSession(httpRequest, httpResponse);
-        return ResponseEntity.noContent().build();
-    }
-
-    @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody PasswordRequest request,
-                                    HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        if (!adminService.verifyPassword(request.password())) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Incorrect password"));
+    @GetMapping("/api/auth/status")
+    public AuthStatus status(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken
+                || !authentication.isAuthenticated() || !(authentication.getPrincipal() instanceof OidcUser oidc)) {
+            return new AuthStatus(null, null, false, false);
         }
-        establishSession(httpRequest, httpResponse);
-        return ResponseEntity.noContent().build();
+        boolean admin = authentication.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return new AuthStatus(oidc.getFullName(), oidc.getEmail(), true, admin);
     }
 
-    @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
-        new SecurityContextLogoutHandler().logout(request, response, SecurityContextHolder.getContext().getAuthentication());
-        SecurityContextHolder.clearContext();
-        return ResponseEntity.noContent().build();
+    /**
+     * Starts a login: redirects to the identity provider. Absolute, because the app is served under a path prefix that
+     * the edge proxy strips.
+     */
+    @GetMapping("/api/auth/login")
+    public void login(HttpServletResponse response) throws IOException {
+        response.sendRedirect(props.baseUrl() + OidcConfig.AUTHORIZATION_PATH + "/" + OidcConfig.REGISTRATION_ID);
     }
 
-    /** Reachable only once authenticated (see SecurityConfig) - the frontend uses this to check session state on load. */
-    @GetMapping("/me")
+    /** Reachable only by an admin (see SecurityConfig) - the frontend uses this to check access on load. */
+    @GetMapping("/api/admin/me")
     public ResponseEntity<Void> me() {
         return ResponseEntity.noContent().build();
     }
 
-    @DeleteMapping("/highscores")
+    @DeleteMapping("/api/admin/highscores")
     public ResponseEntity<Void> clearHighScores() {
         highScoreService.clearAll();
         return ResponseEntity.noContent().build();
-    }
-
-    private void establishSession(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        var authentication = new UsernamePasswordAuthenticationToken("admin", null, ADMIN_AUTHORITIES);
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(authentication);
-        SecurityContextHolder.setContext(context);
-        securityContextRepository.saveContext(context, httpRequest, httpResponse);
     }
 }

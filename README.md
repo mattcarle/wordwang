@@ -152,3 +152,13 @@ docs/
 - The 2-minute round timer is server-authoritative — the server schedules game finalization independently of any client, so the game resolves correctly even in solo play or if players disconnect. The organiser can also end the round early with the "Quit Game" button.
 - The server re-validates every guess (length, available letters, dictionary membership, duplicates) — the client-side tile input is a UX convenience, not the source of truth.
 - Daily Wang's word is derived deterministically from the UTC date, not stored ahead of time, so it's identical for everyone without needing a scheduled job. Its one-attempt-per-day limit is enforced server-side against a persistent anonymous per-browser id, not just client-side state.
+
+## Admin pages and login
+
+Playing needs no login. The admin pages (`/admin`: clear the leaderboard, view the audit trail) log in through the shared
+Keycloak identity provider (the `carle7-auth` repo) with Spring Security `oauth2Login`; the app has no passwords of its
+own. An account is an admin when it has the realm role `wordwang-admin` (assigned in the Keycloak admin console);
+other accounts see "No access". Config: `app.oidc.*` / `app.base-url` (env `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
+`OIDC_CLIENT_SECRET`, `APP_BASE_URL`). The defaults match carle7-auth's dev realm (`./dev-idp.sh` there; dev user
+`admin@carle7.test`), so locally just start that first. In production set `WORDWANG_CLIENT_SECRET` in `.env`
+(the value is in carle7-auth's `.env`). Only `/api/admin/**` and `/api/auth/**` go through Spring Security.

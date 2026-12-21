@@ -1,20 +1,23 @@
-import { del, get, post } from './client'
+import { API_BASE, del, get, post } from './client'
 import type { AuditPageResponse } from '../types/admin'
 
-export function getSetupStatus(): Promise<{ setupRequired: boolean }> {
-  return get('/api/admin/setup-status')
+export interface AuthStatus {
+  name: string | null
+  email: string | null
+  loggedIn: boolean
+  isAdmin: boolean
 }
 
-export function setupAdmin(password: string): Promise<void> {
-  return post('/api/admin/setup', { password })
+export function getAuthStatus(): Promise<AuthStatus> {
+  return get('/api/auth/status')
 }
 
-export function login(password: string): Promise<void> {
-  return post('/api/admin/login', { password })
-}
+/** Where a browser goes to log in: the backend sends it on to the shared identity provider. */
+export const loginUrl = `${API_BASE}/api/auth/login`
 
-export function logout(): Promise<void> {
-  return post('/api/admin/logout')
+/** Ends the session here; the response says where to go to end the identity provider's session too. */
+export function logout(): Promise<{ logoutUrl: string }> {
+  return post('/api/auth/logout')
 }
 
 export function getMe(): Promise<void> {
